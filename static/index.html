@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RecEngine Lab — Product Recommendations</title>
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="6" cy="6" r="2.5"></circle>
+          <circle cx="18" cy="6" r="2.5"></circle>
+          <circle cx="12" cy="18" r="2.5"></circle>
+          <path d="M8.2 7.2 11 15.6M15.8 7.2 13 15.6M8.5 6h7"></path>
+        </svg>
+      </div>
+      <h1 class="brand-title">RecEngine Lab</h1>
+    </div>
+
+    <nav class="surface-nav" aria-label="Recommendation surfaces">
+      <div role="tablist" class="tablist" id="surfaceTabs">
+        <button role="tab" type="button" class="tab-btn" aria-selected="true" data-surface="home_feed">
+          Home Feed
+        </button>
+        <button role="tab" type="button" class="tab-btn" aria-selected="false" data-surface="pdp_similar">
+          Similar Items
+        </button>
+        <button role="tab" type="button" class="tab-btn" aria-selected="false" data-surface="cart_cross_sell">
+          Cart Cross-Sell
+        </button>
+        <button role="tab" type="button" class="tab-btn" aria-selected="false" data-surface="email_reengagement">
+          Email Picks
+        </button>
+        <button role="tab" type="button" class="tab-btn" aria-selected="false" data-surface="metrics">
+          Metrics
+        </button>
+      </div>
+    </nav>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-secondary" id="btnAddColdItem">+ New Item</button>
+      <button type="button" class="btn btn-icon" id="btnTheme" title="Toggle light/dark mode" aria-label="Toggle color theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Recommendations View -->
+  <main class="workspace" id="recommendWorkspace">
+    <aside class="sidebar" aria-label="Recommendation settings">
+      <!-- 1. User Picker -->
+      <section class="card-panel">
+        <div class="panel-head">
+          <h2>Customer</h2>
+          <button type="button" class="link-btn" id="btnViewHistory">History</button>
+        </div>
+        <label class="sr-only" for="userSelect">Select customer</label>
+        <select id="userSelect" class="input"></select>
+        <div class="user-meta" id="userSummary"></div>
+      </section>
+
+      <!-- 2. Context Picker (only for PDP / Cart tabs) -->
+      <section class="card-panel" id="contextPanel" hidden>
+        <div class="panel-head">
+          <h2 id="contextTitle">Product</h2>
+          <button type="button" class="link-btn" id="btnClearCart" hidden>Clear</button>
+        </div>
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="contextSearch"
+            class="input"
+            placeholder="Search products…"
+            autocomplete="off"
+          />
+          <ul class="search-results" id="contextResults" hidden></ul>
+        </div>
+        <div class="context-selection" id="contextSelection"></div>
+      </section>
+
+      <!-- 3. Simple Core Controls -->
+      <section class="card-panel">
+        <div class="panel-head">
+          <h2>Controls</h2>
+          <button type="button" class="link-btn" id="btnResetControls">Reset</button>
+        </div>
+
+        <div class="field">
+          <label for="exploreStrategy">Exploration</label>
+          <select id="exploreStrategy" class="input">
+            <option value="thompson">Thompson Sampling</option>
+            <option value="ucb1">UCB1 Bandit</option>
+            <option value="epsilon_greedy">Epsilon-Greedy</option>
+            <option value="none">Off (Cached)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="range-head">
+            <label for="coldBoost">New Item Boost</label>
+            <output id="coldBoostOut">0.25</output>
+          </div>
+          <input type="range" id="coldBoost" min="0" max="1" step="0.05" value="0.25" />
+        </div>
+
+        <div class="field">
+          <div class="range-head">
+            <label for="mmrLambda">Relevance vs Diversity</label>
+            <output id="mmrLambdaOut">0.72</output>
+          </div>
+          <input type="range" id="mmrLambda" min="0.1" max="1" step="0.02" value="0.72" />
+          <div class="range-hints">
+            <span>More diverse</span>
+            <span>More relevant</span>
+          </div>
+        </div>
+
+        <!-- Advanced options neatly collapsed by default -->
+        <details class="more-settings">
+          <summary>More settings</summary>
+          <div class="more-body">
+            <label class="toggle-row">
+              <span>Use ML Ranker (GBDT)</span>
+              <input type="checkbox" id="chkMlRanker" checked />
+            </label>
+
+            <div class="field">
+              <div class="range-head">
+                <label for="exploreRate">Exploration Rate</label>
+                <output id="exploreRateOut">0.15</output>
+              </div>
+              <input type="range" id="exploreRate" min="0" max="1" step="0.05" value="0.15" />
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="topK">Results</label>
+                <input type="number" id="topK" class="input" min="4" max="24" value="12" />
+              </div>
+              <div class="field">
+                <label for="categoryFilter">Category</label>
+                <select id="categoryFilter" class="input">
+                  <option value="all">All</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="maxPerBrand">Max / Brand</label>
+                <input type="number" id="maxPerBrand" class="input" min="1" max="10" value="2" />
+              </div>
+              <div class="field">
+                <label for="maxPerCategory">Max / Category</label>
+                <input type="number" id="maxPerCategory" class="input" min="1" max="10" value="4" />
+              </div>
+            </div>
+
+            <label class="toggle-row">
+              <span>Hide already seen</span>
+              <input type="checkbox" id="chkExcludeSeen" />
+            </label>
+            <label class="toggle-row">
+              <span>In-stock only</span>
+              <input type="checkbox" id="chkInStock" checked />
+            </label>
+
+            <button type="button" class="btn btn-secondary full-width" id="btnRetrain">
+              Retrain ML Model
+            </button>
+          </div>
+        </details>
+
+        <button type="button" class="btn btn-primary full-width" id="btnRefresh">
+          Refresh Picks
+        </button>
+      </section>
+    </aside>
+
+    <!-- Main Content -->
+    <section class="stage">
+      <div class="stage-head">
+        <div>
+          <h2 id="surfaceHeading">Home Feed</h2>
+          <p class="muted" id="surfaceDesc">Personalized picks based on browsing, purchases, and trends.</p>
+        </div>
+        <span class="badge" id="userModeBadge">Warm</span>
+      </div>
+
+      <!-- Compact single-line status strip -->
+      <div class="status-strip" aria-live="polite">
+        <div class="status-stats">
+          <span><strong id="telLatency">—</strong> latency</span>
+          <span class="dot">·</span>
+          <span><strong id="telCandidates">—</strong> candidates</span>
+          <span class="dot">·</span>
+          <span>ILD <strong id="telIld">—</strong></span>
+          <span class="dot">·</span>
+          <span id="telDiscovery">—</span>
+          <span class="badge" id="telCacheState">—</span>
+        </div>
+        <button type="button" class="link-btn" id="btnToggleDetails" aria-expanded="false">
+          Details
+        </button>
+      </div>
+
+      <!-- Hidden by default for a cleaner view -->
+      <div class="pipeline-details" id="pipelineDetails" hidden>
+        <div class="detail-row">
+          <span class="muted">Stage timing:</span>
+          <div class="timing-bar" id="timingBar" role="img" aria-label="Pipeline stage latency breakdown"></div>
+        </div>
+        <div class="detail-row">
+          <span class="muted">Candidates by channel:</span>
+          <div class="channel-chips" id="channelCounts"></div>
+        </div>
+        <div class="detail-row muted" id="telExtra">—</div>
+      </div>
+
+      <div class="rec-grid" id="recGrid" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <!-- Metrics View -->
+  <main class="metrics-page" id="metricsPage" hidden>
+    <div class="kpi-row">
+      <div class="kpi-card"><span class="muted">Catalog</span><strong id="statProducts">—</strong></div>
+      <div class="kpi-card"><span class="muted">Users</span><strong id="statUsers">—</strong></div>
+      <div class="kpi-card"><span class="muted">Logged Events</span><strong id="statEvents">—</strong></div>
+      <div class="kpi-card"><span class="muted">P50 Latency</span><strong id="statP50">—</strong></div>
+      <div class="kpi-card"><span class="muted">Cache Hit Rate</span><strong id="statCache">—</strong></div>
+    </div>
+
+    <section class="card-panel">
+      <div class="panel-head">
+        <h2>Offline Evaluation (Temporal Split)</h2>
+        <span class="badge badge-accent" id="evalSplitBadge">—</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="evalTable">
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              <th class="num">NDCG@K</th>
+              <th class="num">Recall@K</th>
+              <th class="num">Prec@K</th>
+              <th class="num">MRR</th>
+              <th class="num">Hit@K</th>
+              <th class="num">Coverage</th>
+              <th class="num">ILD</th>
+              <th class="num">Latency</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="metrics-two">
+      <section class="card-panel">
+        <div class="panel-head">
+          <h2>NDCG@K vs Recall@K</h2>
+        </div>
+        <div id="evalChart" class="chart-box"></div>
+      </section>
+      <section class="card-panel">
+        <div class="panel-head">
+          <h2>Top ML Features</h2>
+          <span class="muted" id="rankerAucInfo">—</span>
+        </div>
+        <div id="featureChart" class="chart-box"></div>
+      </section>
+    </div>
+
+    <div class="metrics-two">
+      <section class="card-panel">
+        <div class="panel-head">
+          <h2>Top Bandit Arms</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="banditTable">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th class="num">Pulls</th>
+                <th class="num">Alpha</th>
+                <th class="num">Beta</th>
+                <th class="num">Est. Reward</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card-panel">
+        <div class="panel-head">
+          <h2>Data Structures &amp; Algorithms</h2>
+        </div>
+        <ul class="dsa-list">
+          <li><strong>TopKMinHeap</strong> <span>O(N log K) bounded top-K retrieval</span></li>
+          <li><strong>InvertedIndex</strong> <span>Smallest-first posting-list filtering</span></li>
+          <li><strong>PrefixTrie</strong> <span>O(L) product prefix autocomplete</span></li>
+          <li><strong>LRUCache + TTL</strong> <span>O(1) caching with live invalidation</span></li>
+          <li><strong>CoOccurrenceGraph</strong> <span>Normalized graph for Cart Cross-Sell</span></li>
+          <li><strong>CSR + TruncatedSVD</strong> <span>TF-IDF content &amp; collaborative vectors</span></li>
+          <li><strong>MMR Re-Ranker</strong> <span>Relevance vs. diversity with brand/category caps</span></li>
+          <li><strong>BetaBanditStore</strong> <span>Thompson Sampling &amp; UCB1 posteriors</span></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <!-- Score Explainability Dialog -->
+  <dialog id="explainDialog" class="modal">
+    <div class="modal-head">
+      <h3 id="explainTitle">Why this item?</h3>
+      <button type="button" class="btn btn-icon" data-close="explainDialog" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body" id="explainBody"></div>
+  </dialog>
+
+  <!-- User History Dialog -->
+  <dialog id="historyDialog" class="modal">
+    <div class="modal-head">
+      <h3 id="historyTitle">Recent Activity</h3>
+      <button type="button" class="btn btn-icon" data-close="historyDialog" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body" id="historyBody"></div>
+  </dialog>
+
+  <!-- Add Cold-Start Product Dialog -->
+  <dialog id="coldItemDialog" class="modal">
+    <div class="modal-head">
+      <h3>Add New Product</h3>
+      <button type="button" class="btn btn-icon" data-close="coldItemDialog" aria-label="Close">&times;</button>
+    </div>
+    <form id="coldItemForm" class="modal-body form-stack">
+      <p class="muted">Adds a cold-start item with zero history into the live catalog and search index.</p>
+      <div class="field">
+        <label for="ciTitle">Title</label>
+        <input id="ciTitle" class="input" required placeholder="e.g. Sonora Carbon Studio Earbuds Pro" />
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="ciCategory">Category</label>
+          <select id="ciCategory" class="input" required></select>
+        </div>
+        <div class="field">
+          <label for="ciBrand">Brand</label>
+          <input id="ciBrand" class="input" required value="Sonora" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="ciPrice">Price (₹)</label>
+          <input id="ciPrice" class="input" type="number" step="1" min="1" required value="10999" />
+        </div>
+        <div class="field">
+          <label for="ciColor">Color</label>
+          <input id="ciColor" class="input" value="Obsidian" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="ciTags">Tags (comma-separated)</label>
+        <input id="ciTags" class="input" value="wireless, usb-c, compact, new-arrival" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" data-close="coldItemDialog">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add Product</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/static/app.js?v=3"></script>
+</body>
+</html>
